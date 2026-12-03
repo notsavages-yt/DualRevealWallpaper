@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family: system-ui, -apple-system, sans-serif; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#070b14; color:#fff; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; z-index:0; touch-action:none; }
+
+  .top-bar {
+    position:fixed; top:14px; left:14px; right:14px; z-index:10;
+    display:flex; justify-content:space-between; align-items:center;
+    background:rgba(10,15,28,0.72); backdrop-filter:blur(10px);
+    padding:10px 14px; border-radius:14px; border:1px solid rgba(255,255,255,0.12);
+    pointer-events:none;
+  }
+  .top-bar h1 { font-size:15px; font-weight:700; letter-spacing:0.04em; color:#F4C430; }
+  .top-bar span { font-size:11px; color:#94a3b8; }
+
+  .panel {
+    position:fixed; bottom:16px; left:14px; right:14px; z-index:10;
+    background:rgba(10,15,28,0.82); backdrop-filter:blur(14px);
+    padding:14px; border-radius:18px; border:1px solid rgba(255,255,255,0.14);
+    display:flex; flex-direction:column; gap:12px;
+  }
+
+  .img-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .btn-img {
+    background:#1e293b; color:#f8fafc; border:1px solid rgba(255,255,255,0.18);
+    padding:11px; border-radius:11px; font-size:13px; font-weight:600;
+    text-align:center; cursor:pointer;
+  }
+  .btn-img:active { transform:scale(0.98); background:#334155; }
+
+  .modes {
+    display:grid; grid-template-columns:repeat(3, 1fr); gap:7px;
+  }
+  .mode-btn {
+    background:rgba(30,41,59,0.7); color:#cbd5e1; border:1px solid rgba(255,255,255,0.1);
+    padding:8px 4px; border-radius:9px; font-size:11px; font-weight:600;
+    text-align:center; cursor:pointer;
+  }
+  .mode-btn.active {
+    background:#F4C430; color:#090d16; border-color:#F4C430;
+  }
+
+  .slider-row {
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    font-size:12px; color:#cbd5e1;
+  }
+  input[type=range] { flex:1; accent-color:#F4C430; }
+
+  .btn-apply {
+    background:linear-gradient(135deg, #F4C430, #e11d48);
+    color:#fff; border:none; padding:13px; border-radius:12px;
+    font-size:14px; font-weight:700; letter-spacing:0.04em;
+    text-shadow:0 1px 2px rgba(0,0,0,0.4); cursor:pointer;
+  }
+  .btn-apply:active { transform:scale(0.98); }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div class="top-bar">
+  <h1>DUAL REVEAL STUDIO</h1>
+  <span>Drag screen to test</span>
+</div>
+
+<div class="panel">
+  <div class="img-row">
+    <button class="btn-img" onclick="AndroidApp.pickImage(1)">1. Pick Base Photo</button>
+    <button class="btn-img" onclick="AndroidApp.pickImage(2)">2. Pick Reveal Photo</button>
+  </div>
+
+  <div class="modes" id="modeGrid">
+    <div class="mode-btn active" data-mode="trail">Brush Trail</div>
+    <div class="mode-btn" data-mode="curtain">Swipe Curtain</div>
+    <div class="mode-btn" data-mode="spotlight">Spotlight</div>
+    <div class="mode-btn" data-mode="ripple">Water Ripple</div>
+    <div class="mode-btn" data-mode="scratch">Scratch Foil</div>
+    <div class="mode-btn" data-mode="tiles">Flip Tiles</div>
+  </div>
+
+  <div class="slider-row">
+    <span>Reveal Size</span>
+    <input type="range" id="sizeSlider" min="70" max="280" value="150">
+    <span id="sizeVal">150</span>
+  </div>
+
+  <button class="btn-apply" onclick="applyAndSet()">SET AS PHONE WALLPAPER</button>
+</div>
+
+<script src="engine.js"></script>
+<script>
+  const modeBtns = document.querySelectorAll('.mode-btn');
+  const sizeSlider = document.getElementById('sizeSlider');
+  const sizeVal = document.getElementById('sizeVal');
+
+  function updateUIState(mode, size) {
+    if (mode) {
+      modeBtns.forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+    }
+    if (size) {
+      sizeSlider.value = size;
+      sizeVal.textContent = size;
+    }
+  }
+
+  modeBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const m = btn.dataset.mode;
+      window.applyConfig(null, null, m, parseInt(sizeSlider.value, 10));
+      AndroidApp.saveSettings(m, parseInt(sizeSlider.value, 10));
+    });
+  });
+
+  sizeSlider.addEventListener('input', () => {
+    const s = parseInt(sizeSlider.value, 10);
+    sizeVal.textContent = s;
+    window.applyConfig(null, null, null, s);
+    AndroidApp.saveSettings(currentMode, s);
+  });
+
+  function applyAndSet() {
+    AndroidApp.saveSettings(currentMode, parseInt(sizeSlider.value, 10));
+    AndroidApp.applyLiveWallpaper();
+  }
+</script>
+</body>
+</html>
