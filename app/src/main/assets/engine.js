@@ -4,13 +4,18 @@ const ctx = canvas.getContext('2d');
 const off = document.createElement('canvas');
 const offc = off.getContext('2d');
 
-// Persistent scratch layer for Mode 5 (Scratch-off foil)
 const scratch = document.createElement('canvas');
 const scratchc = scratch.getContext('2d');
 
 let currentMode = 'trail';
 let brushRadius = 150;
 let paused = false;
+let framingSlot = 1;
+
+const imgState = {
+  1: { scale: 1.0, px: 0.0, py: 0.0 },
+  2: { scale: 1.0, px: 0.0, py: 0.0 }
+};
 
 const bottom = new Image();
 const topImg = new Image();
@@ -24,8 +29,8 @@ function makeGradient(c1, c2, label) {
   grad.addColorStop(1, c2);
   g.fillStyle = grad;
   g.fillRect(0, 0, 720, 1280);
-  g.fillStyle = 'rgba(255,255,255,0.12)';
-  g.font = 'bold 42px sans-serif';
+  g.fillStyle = 'rgba(255,255,255,0.14)';
+  g.font = 'bold 40px sans-serif';
   g.textAlign = 'center';
   g.fillText(label, 360, 640);
   return c.toDataURL();
@@ -44,11 +49,9 @@ let lastTapTime = 0;
 
 function initTiles() {
   tiles = [];
-  const cols = 7;
-  const rows = 13;
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      tiles.push({ c, r, cols, rows, flip: 0, target: 0 });
+  for (let r = 0; r < 13; r++) {
+    for (let c = 0; c < 7; c++) {
+      tiles.push({ c, r, flip: 0, target: 0 });
     }
   }
 }
@@ -65,28 +68,37 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-function cover(img, cw, ch) {
-  const ir = img.width / img.height, cr = cw / ch;
-  let w, h, x, y;
-  if (ir > cr) { h = ch; w = ch * ir; x = (cw - w) / 2; y = 0; }
-  else { w = cw; h = cw / ir; x = 0; y = (ch - h) / 2; }
-  return [x, y, w, h];
-}
+window.setFramingSlot = function(slot) {
+  framingSlot = slot;
+  if (typeof syncFramingControls === 'function') {
+    syncFramingControls(imgState[framingSlot]);
+  }
+};
 
-window.applyConfig = function(u1, u2, mode, size) {
+window.updateFraming = function(scale, px, py) {
+  imgState[framingSlot].scale = scale;
+  imgState[framingSlot].px = px;
+  imgState[framingSlot].py = py;
+};
+
+window.applyFullConfig = function(u1, u2, mode, size, bScale, bPx, bPy, tScale, tPx, tPy) {
   if (u1) bottom.src = u1;
   if (u2) topImg.src = u2;
   if (mode) {
     currentMode = mode;
-    if (mode === 'scratch') {
-      scratchc.clearRect(0, 0, scratch.width, scratch.height);
-    }
-    if (mode === 'tiles') {
-      tiles.forEach(t => { t.flip = 0; t.target = 0; });
-    }
+    if (mode === 'scratch') scratchc.clearRect(0, 0, scratch.width, scratch.height);
+    if (mode === 'tiles') tiles.forEach(t => { t.flip = 0; t.target = 0; });
   }
   if (size) brushRadius = size;
+  if (typeof bScale === 'number') imgState[1].scale = bScale;
+  if (typeof bPx === 'number') imgState[1].px = bPx;
+  if (typeof bPy === 'number') imgState[1].py = bPy;
+  if (typeof tScale === 'number') imgState[2].scale = tScale;
+  if (typeof tPx === 'number') imgState[2].px = tPx;
+  if (typeof tPy === 'number') imgState[2].py = tPy;
+
   if (typeof updateUIState === 'function') updateUIState(mode, size);
+  if (typeof syncFramingControls === 'function') syncFramingControls(imgState[framingSlot]);
 };
 
 window.setPaused = function(p) {
@@ -98,7 +110,6 @@ window.onNativeTouch = function(type, x, y) {
   if (type === 'start') {
     const now = Date.now();
     if (now - lastTapTime < 300) {
-      // Double tap resets scratch/tiles
       scratchc.clearRect(0, 0, scratch.width, scratch.height);
       tiles.forEach(t => { t.target = 0; });
     }
@@ -137,16 +148,27 @@ window.onNativeTouch = function(type, x, y) {
   }
 };
 
-// Also support standard browser touch/mouse for live preview inside MainActivity
 canvas.addEventListener('pointerdown', e => window.onNativeTouch('start', e.clientX, e.clientY));
-canvas.addEventListener('pointermove', e => { if (e.buttons > 0 || e.pointerType === 'touch') window.onNativeTouch('move', e.clientX, e.clientY); });
+canvas.addEventListener('pointermove', e => {
+  if (e.buttons > 0 || e.pointerType === 'touch') window.onNativeTouch('move', e.clientX, e.clientY);
+});
 canvas.addEventListener('pointerup', e => window.onNativeTouch('end', e.clientX, e.clientY));
+
+function drawFramed(targetCtx, img, cw, ch, st) {
+  if (!img.complete || !img.width || !img.height) return;
+  const baseScale = Math.max(cw / img.width, ch / img.height);
+  const finalScale = baseScale * Math.max(0.5, st.scale);
+  const dw = img.width * finalScale;
+  const dh = img.height * finalScale;
+  const cx = cw * 0.5 + st.px * cw;
+  const cy = ch * 0.5 + st.py * ch;
+  targetCtx.drawImage(img, cx - dw * 0.5, cy - dh * 0.5, dw, dh);
+}
 
 function drawTopMasked(w, h) {
   if (!topImg.complete || !topImg.width) return;
   offc.globalCompositeOperation = 'source-in';
-  const ct = cover(topImg, w, h);
-  offc.drawImage(topImg, ct[0], ct[1], ct[2], ct[3]);
+  drawFramed(offc, topImg, w, h, imgState[2]);
   ctx.drawImage(off, 0, 0, w, h);
 }
 
@@ -156,10 +178,7 @@ function loop() {
   const h = canvas.height;
 
   ctx.clearRect(0, 0, w, h);
-  if (bottom.complete && bottom.width) {
-    const cb = cover(bottom, w, h);
-    ctx.drawImage(bottom, cb[0], cb[1], cb[2], cb[3]);
-  }
+  drawFramed(ctx, bottom, w, h, imgState[1]);
 
   offc.clearRect(0, 0, w, h);
   offc.globalCompositeOperation = 'source-over';
@@ -202,16 +221,8 @@ function loop() {
     offc.fillRect(0, 0, split, h);
     drawTopMasked(w, h);
 
-    // Glowing split bar
     ctx.fillStyle = '#F4C430';
     ctx.fillRect(split - 2, 0, 4, h);
-    ctx.beginPath();
-    ctx.arc(split, h * 0.5, 18, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(15,23,42,0.85)';
-    ctx.fill();
-    ctx.strokeStyle = '#F4C430';
-    ctx.lineWidth = 3;
-    ctx.stroke();
 
   } else if (currentMode === 'spotlight') {
     if (pointer.x > -100) {
