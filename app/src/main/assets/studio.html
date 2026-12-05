@@ -9,69 +9,97 @@
   canvas { position:fixed; inset:0; width:100%; height:100%; z-index:0; touch-action:none; }
 
   .top-bar {
-    position:fixed; top:14px; left:14px; right:14px; z-index:10;
+    position:fixed; top:12px; left:12px; right:12px; z-index:10;
     display:flex; justify-content:space-between; align-items:center;
-    background:rgba(10,15,28,0.72); backdrop-filter:blur(10px);
-    padding:10px 14px; border-radius:14px; border:1px solid rgba(255,255,255,0.12);
+    background:rgba(10,15,28,0.75); backdrop-filter:blur(10px);
+    padding:9px 13px; border-radius:14px; border:1px solid rgba(255,255,255,0.12);
     pointer-events:none;
   }
-  .top-bar h1 { font-size:15px; font-weight:700; letter-spacing:0.04em; color:#F4C430; }
-  .top-bar span { font-size:11px; color:#94a3b8; }
+  .top-bar h1 { font-size:14px; font-weight:700; letter-spacing:0.04em; color:#F4C430; }
+  .top-bar span { font-size:11px; color:#cbd5e1; }
 
   .panel {
-    position:fixed; bottom:16px; left:14px; right:14px; z-index:10;
-    background:rgba(10,15,28,0.82); backdrop-filter:blur(14px);
-    padding:14px; border-radius:18px; border:1px solid rgba(255,255,255,0.14);
-    display:flex; flex-direction:column; gap:12px;
+    position:fixed; bottom:12px; left:12px; right:12px; z-index:10;
+    background:rgba(10,15,28,0.86); backdrop-filter:blur(14px);
+    padding:12px; border-radius:16px; border:1px solid rgba(255,255,255,0.14);
+    display:flex; flex-direction:column; gap:9px;
   }
 
-  .img-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .img-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
   .btn-img {
     background:#1e293b; color:#f8fafc; border:1px solid rgba(255,255,255,0.18);
-    padding:11px; border-radius:11px; font-size:13px; font-weight:600;
+    padding:9px 8px; border-radius:10px; font-size:12px; font-weight:600;
     text-align:center; cursor:pointer;
   }
-  .btn-img:active { transform:scale(0.98); background:#334155; }
+  .btn-img.framing { border-color:#F4C430; box-shadow:0 0 0 1px #F4C430 inset; }
 
-  .modes {
-    display:grid; grid-template-columns:repeat(3, 1fr); gap:7px;
+  .crop-box {
+    background:rgba(15,23,42,0.75); padding:8px 10px; border-radius:10px;
+    border:1px solid rgba(255,255,255,0.09); display:flex; flex-direction:column; gap:6px;
   }
-  .mode-btn {
-    background:rgba(30,41,59,0.7); color:#cbd5e1; border:1px solid rgba(255,255,255,0.1);
-    padding:8px 4px; border-radius:9px; font-size:11px; font-weight:600;
-    text-align:center; cursor:pointer;
+  .crop-head { display:flex; justify-content:space-between; align-items:center; font-size:11px; color:#e2e8f0; }
+  .crop-reset {
+    background:#334155; color:#fff; border:none; border-radius:6px;
+    padding:3px 8px; font-size:10px; font-weight:600; cursor:pointer;
   }
-  .mode-btn.active {
-    background:#F4C430; color:#090d16; border-color:#F4C430;
-  }
-
   .slider-row {
-    display:flex; align-items:center; justify-content:space-between; gap:10px;
-    font-size:12px; color:#cbd5e1;
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    font-size:11px; color:#cbd5e1;
   }
+  .slider-row span:first-child { width:46px; }
+  .slider-row span:last-child { width:38px; text-align:right; }
   input[type=range] { flex:1; accent-color:#F4C430; }
+
+  .modes { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; }
+  .mode-btn {
+    background:rgba(30,41,59,0.75); color:#cbd5e1; border:1px solid rgba(255,255,255,0.1);
+    padding:7px 4px; border-radius:8px; font-size:11px; font-weight:600;
+    text-align:center; cursor:pointer;
+  }
+  .mode-btn.active { background:#F4C430; color:#090d16; border-color:#F4C430; }
 
   .btn-apply {
     background:linear-gradient(135deg, #F4C430, #e11d48);
-    color:#fff; border:none; padding:13px; border-radius:12px;
-    font-size:14px; font-weight:700; letter-spacing:0.04em;
+    color:#fff; border:none; padding:12px; border-radius:11px;
+    font-size:13px; font-weight:700; letter-spacing:0.04em;
     text-shadow:0 1px 2px rgba(0,0,0,0.4); cursor:pointer;
   }
-  .btn-apply:active { transform:scale(0.98); }
 </style>
 </head>
 <body>
 <canvas id="cv"></canvas>
 
 <div class="top-bar">
-  <h1>DUAL REVEAL STUDIO</h1>
-  <span>Drag screen to test</span>
+  <h1>DUAL REVEAL STUDIO v2</h1>
+  <span>Full-Res &bull; EXIF Fixed</span>
 </div>
 
 <div class="panel">
   <div class="img-row">
-    <button class="btn-img" onclick="AndroidApp.pickImage(1)">1. Pick Base Photo</button>
-    <button class="btn-img" onclick="AndroidApp.pickImage(2)">2. Pick Reveal Photo</button>
+    <button class="btn-img framing" id="pickBaseBtn" onclick="selectAndPick(1)">1. Base Photo (Crop)</button>
+    <button class="btn-img" id="pickTopBtn" onclick="selectAndPick(2)">2. Reveal Photo (Crop)</button>
+  </div>
+
+  <div class="crop-box">
+    <div class="crop-head">
+      <span id="cropLabel">Framing: Base Photo</span>
+      <button class="crop-reset" onclick="resetCrop()">Reset Crop</button>
+    </div>
+    <div class="slider-row">
+      <span>Zoom</span>
+      <input type="range" id="zoomSlider" min="100" max="250" value="100">
+      <span id="zoomVal">1.0x</span>
+    </div>
+    <div class="slider-row">
+      <span>Left/Right</span>
+      <input type="range" id="panXSlider" min="-40" max="40" value="0">
+      <span id="panXVal">0%</span>
+    </div>
+    <div class="slider-row">
+      <span>Up/Down</span>
+      <input type="range" id="panYSlider" min="-40" max="40" value="0">
+      <span id="panYVal">0%</span>
+    </div>
   </div>
 
   <div class="modes" id="modeGrid">
@@ -84,7 +112,7 @@
   </div>
 
   <div class="slider-row">
-    <span>Reveal Size</span>
+    <span>Effect</span>
     <input type="range" id="sizeSlider" min="70" max="280" value="150">
     <span id="sizeVal">150</span>
   </div>
@@ -97,6 +125,61 @@
   const modeBtns = document.querySelectorAll('.mode-btn');
   const sizeSlider = document.getElementById('sizeSlider');
   const sizeVal = document.getElementById('sizeVal');
+  const zoomSlider = document.getElementById('zoomSlider');
+  const panXSlider = document.getElementById('panXSlider');
+  const panYSlider = document.getElementById('panYSlider');
+  const zoomVal = document.getElementById('zoomVal');
+  const panXVal = document.getElementById('panXVal');
+  const panYVal = document.getElementById('panYVal');
+  const cropLabel = document.getElementById('cropLabel');
+  const pickBaseBtn = document.getElementById('pickBaseBtn');
+  const pickTopBtn = document.getElementById('pickTopBtn');
+
+  let activeCropSlot = 1;
+
+  function setActiveCropSlot(slot) {
+    activeCropSlot = slot;
+    window.setFramingSlot(slot);
+    cropLabel.textContent = 'Framing: ' + (slot === 1 ? 'Base Photo' : 'Reveal Photo');
+    pickBaseBtn.classList.toggle('framing', slot === 1);
+    pickTopBtn.classList.toggle('framing', slot === 2);
+    syncFramingControls(imgState[slot]);
+  }
+
+  function selectAndPick(slot) {
+    setActiveCropSlot(slot);
+    AndroidApp.pickImage(slot);
+  }
+
+  function syncFramingControls(st) {
+    const zPct = Math.round((st.scale || 1) * 100);
+    const xPct = Math.round((st.px || 0) * 100);
+    const yPct = Math.round((st.py || 0) * 100);
+    zoomSlider.value = Math.max(100, Math.min(250, zPct));
+    panXSlider.value = Math.max(-40, Math.min(40, xPct));
+    panYSlider.value = Math.max(-40, Math.min(40, yPct));
+    zoomVal.textContent = (zoomSlider.value / 100).toFixed(1) + 'x';
+    panXVal.textContent = panXSlider.value + '%';
+    panYVal.textContent = panYSlider.value + '%';
+  }
+
+  function onCropSliderChange() {
+    const scale = parseInt(zoomSlider.value, 10) / 100;
+    const px = parseInt(panXSlider.value, 10) / 100;
+    const py = parseInt(panYSlider.value, 10) / 100;
+    zoomVal.textContent = scale.toFixed(1) + 'x';
+    panXVal.textContent = panXSlider.value + '%';
+    panYVal.textContent = panYSlider.value + '%';
+    window.updateFraming(scale, px, py);
+    persistAll();
+  }
+
+  function resetCrop() {
+    imgState[activeCropSlot] = { scale: 1.0, px: 0.0, py: 0.0 };
+    syncFramingControls(imgState[activeCropSlot]);
+    window.updateFraming(1.0, 0.0, 0.0);
+    persistAll();
+  }
 
   function updateUIState(mode, size) {
     if (mode) {
@@ -108,23 +191,36 @@
     }
   }
 
+  function persistAll() {
+    AndroidApp.saveFullConfig(
+      currentMode,
+      parseInt(sizeSlider.value, 10),
+      imgState[1].scale, imgState[1].px, imgState[1].py,
+      imgState[2].scale, imgState[2].px, imgState[2].py
+    );
+  }
+
   modeBtns.forEach(btn => {
     btn.addEventListener('click', () => {
       const m = btn.dataset.mode;
-      window.applyConfig(null, null, m, parseInt(sizeSlider.value, 10));
-      AndroidApp.saveSettings(m, parseInt(sizeSlider.value, 10));
+      window.applyFullConfig(null, null, m, parseInt(sizeSlider.value, 10));
+      persistAll();
     });
   });
 
   sizeSlider.addEventListener('input', () => {
     const s = parseInt(sizeSlider.value, 10);
     sizeVal.textContent = s;
-    window.applyConfig(null, null, null, s);
-    AndroidApp.saveSettings(currentMode, s);
+    window.applyFullConfig(null, null, null, s);
+    persistAll();
   });
 
+  zoomSlider.addEventListener('input', onCropSliderChange);
+  panXSlider.addEventListener('input', onCropSliderChange);
+  panYSlider.addEventListener('input', onCropSliderChange);
+
   function applyAndSet() {
-    AndroidApp.saveSettings(currentMode, parseInt(sizeSlider.value, 10));
+    persistAll();
     AndroidApp.applyLiveWallpaper();
   }
 </script>
