@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
@@ -17,6 +18,7 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.exifinterface.media.ExifInterface;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -57,34 +59,104 @@ public class MainActivity extends AppCompatActivity {
         previewWebView.loadUrl("file:///android_asset/studio.html");
     }
 
+    private int readExifRotation(Uri uri) {
+        try (InputStream exifStream = getContentResolver().openInputStream(uri)) {
+            if (exifStream == null) return 0;
+            ExifInterface exif = new ExifInterface(exifStream);
+            int orientation = exif.getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL
+            );
+            switch (orientation) {
+                case ExifInterface.ORIENTATION_ROTATE_90:
+                    return 90;
+                case ExifInterface.ORIENTATION_ROTATE_180:
+                    return 180;
+                case ExifInterface.ORIENTATION_ROTATE_270:
+                    return 270;
+                default:
+                    return 0;
+            }
+        } catch (Exception ignored) {
+            return 0;
+        }
+    }
+
     private void saveAndReloadImage(Uri uri, int slot) {
         try {
-            InputStream is = getContentResolver().openInputStream(uri);
-            Bitmap original = BitmapFactory.decodeStream(is);
-            if (is != null) is.close();
-            if (original == null) return;
+            int rotationDegrees = readExifRotation(uri);
 
-            // Downscale safely to max 1600px so it never runs out of memory on older devices
-            int maxDim = 1600;
-            int w = original.getWidth();
-            int h = original.getHeight();
-            if (w > maxDim || h > maxDim) {
-                float scale = Math.min((float) maxDim / w, (float) maxDim / h);
-                original = Bitmap.createScaledBitmap(original, Math.round(w * scale), Math.round(h * scale), true);
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (InputStream bStream = getContentResolver().openInputStream(uri)) {
+                BitmapFactory.decodeStream(bStream, null, bounds);
+            }
+
+            int maxDim = 2200;
+            int sampleSize = 1;
+            int longest = Math.max(bounds.outWidth, bounds.outHeight);
+            while (longest / (sampleSize * 2) >= maxDim) {
+                sampleSize *= 2;
+            }
+
+            BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
+            decodeOpts.inSampleSize = sampleSize;
+            decodeOpts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+
+            Bitmap decoded;
+            try (InputStream dStream = getContentResolver().openInputStream(uri)) {
+                decoded = BitmapFactory.decodeStream(dStream, null, decodeOpts);
+            }
+            if (decoded == null) return;
+
+            if (rotationDegrees != 0) {
+                Matrix matrix = new Matrix();
+                matrix.postRotate(rotationDegrees);
+                Bitmap rotated = Bitmap.createBitmap(
+                    decoded, 0, 0, decoded.getWidth(), decoded.getHeight(), matrix, true
+                );
+                if (rotated != decoded) {
+                    decoded.recycle();
+                }
+                decoded = rotated;
+            }
+
+            int w = decoded.getWidth();
+            int h = decoded.getHeight();
+            if (Math.max(w, h) > maxDim) {
+                float scale = (float) maxDim / Math.max(w, h);
+                Bitmap resized = Bitmap.createScaledBitmap(
+                    decoded, Math.round(w * scale), Math.round(h * scale), true
+                );
+                if (resized != decoded) {
+                    decoded.recycle();
+                }
+                decoded = resized;
             }
 
             String filename = (slot == 1) ? "img_bottom.jpg" : "img_top.jpg";
             File outFile = new File(getFilesDir(), filename);
-            FileOutputStream fos = new FileOutputStream(outFile);
-            original.compress(Bitmap.CompressFormat.JPEG, 90, fos);
-            fos.flush();
-            fos.close();
+            try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                decoded.compress(Bitmap.CompressFormat.JPEG, 96, fos);
+                fos.flush();
+            }
+            decoded.recycle();
 
             SharedPreferences prefs = getSharedPreferences("DualRevealPrefs", MODE_PRIVATE);
-            prefs.edit().putLong("updated_at", System.currentTimeMillis()).apply();
+            SharedPreferences.Editor ed = prefs.edit();
+            if (slot == 1) {
+                ed.putFloat("b_scale", 1.0f).putFloat("b_px", 0.0f).putFloat("b_py", 0.0f);
+            } else {
+                ed.putFloat("t_scale", 1.0f).putFloat("t_px", 0.0f).putFloat("t_py", 0.0f);
+            }
+            ed.putLong("updated_at", System.currentTimeMillis()).apply();
 
             syncStateToWebView();
-            Toast.makeText(this, (slot == 1 ? "Base" : "Reveal") + " image updated!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(
+                this,
+                (slot == 1 ? "Base" : "Reveal") + " photo saved (EXIF fixed)",
+                Toast.LENGTH_SHORT
+            ).show();
         } catch (Exception e) {
             Toast.makeText(this, "Failed to load image: " + e.getMessage(), Toast.LENGTH_SHORT).show();
         }
@@ -96,12 +168,24 @@ public class MainActivity extends AppCompatActivity {
         int size = prefs.getInt("brush_size", 150);
         long ts = prefs.getLong("updated_at", 0L);
 
+        float bScale = prefs.getFloat("b_scale", 1.0f);
+        float bPx = prefs.getFloat("b_px", 0.0f);
+        float bPy = prefs.getFloat("b_py", 0.0f);
+
+        float tScale = prefs.getFloat("t_scale", 1.0f);
+        float tPx = prefs.getFloat("t_px", 0.0f);
+        float tPy = prefs.getFloat("t_py", 0.0f);
+
         File f1 = new File(getFilesDir(), "img_bottom.jpg");
         File f2 = new File(getFilesDir(), "img_top.jpg");
         String u1 = f1.exists() ? ("file://" + f1.getAbsolutePath() + "?t=" + ts) : "";
         String u2 = f2.exists() ? ("file://" + f2.getAbsolutePath() + "?t=" + ts) : "";
 
-        String js = String.format("javascript:applyConfig('%s', '%s', '%s', %d);", u1, u2, mode, size);
+        String js = String.format(
+            java.util.Locale.US,
+            "javascript:applyFullConfig('%s','%s','%s',%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f);",
+            u1, u2, mode, size, bScale, bPx, bPy, tScale, tPx, tPy
+        );
         previewWebView.evaluateJavascript(js, null);
     }
 
@@ -115,11 +199,21 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public void saveSettings(String mode, int size) {
+        public void saveFullConfig(
+            String mode, int size,
+            float bScale, float bPx, float bPy,
+            float tScale, float tPx, float tPy
+        ) {
             SharedPreferences prefs = getSharedPreferences("DualRevealPrefs", MODE_PRIVATE);
             prefs.edit()
                 .putString("reveal_mode", mode)
                 .putInt("brush_size", size)
+                .putFloat("b_scale", bScale)
+                .putFloat("b_px", bPx)
+                .putFloat("b_py", bPy)
+                .putFloat("t_scale", tScale)
+                .putFloat("t_py", tPy)
+                .putFloat("t_px", tPx)
                 .putLong("updated_at", System.currentTimeMillis())
                 .apply();
         }
