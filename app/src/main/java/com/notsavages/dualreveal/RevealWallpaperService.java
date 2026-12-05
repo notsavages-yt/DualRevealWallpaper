@@ -329,8 +329,8 @@ public class RevealWallpaperService extends WallpaperService {
                         float t = 1f - (float) i / Math.max(1, trail.size());
                         float r = brushSize * (0.28f + 0.72f * t);
                         maskPaint.setStyle(Paint.Style.FILL);
-                        maskPaint.setAlpha(Math.min(255, Math.max(0, Math.round(Math.pow(t, 1.35) * 255))));
-                        maskCanvas.drawCircle(trail.get(i).x, trail.get(i).y, r, maskPaint);
+                       maskPaint.setAlpha((int) Math.min(255L, Math.max(0L, Math.round(Math.pow(t, 1.35) * 255))));
+maskCanvas.drawCircle(trail.get(i).x, trail.get(i).y, r, maskPaint);
                     }
 
                 } else if ("curtain".equals(mode)) {
